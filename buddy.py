@@ -6,23 +6,23 @@ CLASSE Buddy - FLUXO (pseudocódigo)
 ==============================================================================
   Estruturas:
       livres    : lista de blocos livres (endereco, tamanho)
-      alocados  : dicionário pid -> (endereco, tamanho_bloco, tamanho_pedido)
+      alocados  : dicionário id_processo -> (endereco, tamanho_bloco, tamanho_pedido)
 
   criar(tamanho_memoria):                     # tamanho é potência de 2
       livres <- [ (0, tamanho_memoria) ]
 
-  entrar(pid, tam):                           # comando IN
-      se pid já alocado -> "ERRO: PROCESSO JÁ EXISTE"
-      k <- menor potência de 2 >= tam
-      bloco <- menor bloco livre com tamanho >= k (empate: menor endereço)
+  entrar(id_processo, tamanho):                           # comando IN
+      se id_processo já alocado -> "ERRO: PROCESSO JÁ EXISTE"
+      tamanho_necessario <- menor potência de 2 >= tamanho
+      bloco <- menor bloco livre com tamanho >= tamanho_necessario (empate: menor endereço)
       se não há -> "ESPAÇO INSUFICIENTE DE MEMÓRIA"
-      enquanto tamanho do bloco > k:
+      enquanto tamanho do bloco > tamanho_necessario:
           divide ao meio; metade DIREITA vira livre; continua com a ESQUERDA
-      aloca o bloco para pid; frag. interna do processo = k - tam
+      aloca o bloco para id_processo; frag. interna do processo = tamanho_necessario - tamanho
 
-  sair(pid):                                  # comando OUT
-      se pid não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
-      bloco <- bloco de pid
+  sair(id_processo):                                  # comando OUT
+      se id_processo não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
+      bloco <- bloco de id_processo
       repete: buddy <- endereco XOR tamanho
               se buddy livre e de mesmo tamanho: junta (endereço = menor, tamanho x2)
               senão: para
@@ -36,17 +36,17 @@ CLASSE Buddy - FLUXO (pseudocódigo)
 """
 
 
-def proxima_potencia_de_2(n):
+def proxima_potencia_de_2(numero):
     """
     Pseudocódigo:
-        p <- 1
-        enquanto p < n: p <- p * 2
-        retorna p
+        potencia <- 1
+        enquanto potencia < numero: potencia <- potencia * 2
+        retorna potencia
     """
-    p = 1  # começa na menor potência de 2
-    while p < n:  # enquanto ainda não comporta n
-        p *= 2  # dobra
-    return p  # menor potência de 2 >= n
+    potencia = 1  # começa na menor potência de 2
+    while potencia < numero:  # enquanto ainda não comporta numero
+        potencia *= 2  # dobra
+    return potencia  # menor potência de 2 >= numero
 
 
 class Buddy:
@@ -59,27 +59,27 @@ class Buddy:
         """
         self.tamanho_memoria = tamanho_memoria  # tamanho total (potência de 2)
         self.livres = [(0, tamanho_memoria)]  # no início há um único bloco livre
-        self.alocados = {}  # pid -> (endereco, tamanho_do_bloco, tamanho_pedido)
+        self.alocados = {}  # id_processo -> (endereco, tamanho_do_bloco, tamanho_pedido)
 
-    def entrar(self, pid, tam):
+    def entrar(self, id_processo, tamanho):
         """
         Pseudocódigo:
-            se pid em alocados: erro "já existe"
-            k <- próxima potência de 2 de tam
-            candidatos <- livres com tamanho >= k
+            se id_processo em alocados: erro "já existe"
+            tamanho_necessario <- próxima potência de 2 de tamanho
+            candidatos <- livres com tamanho >= tamanho_necessario
             se vazio: "ESPAÇO INSUFICIENTE DE MEMÓRIA"
             (end, t) <- candidato de menor tamanho; empate: menor endereço
             remove (end, t) de livres
-            enquanto t > k:
+            enquanto t > tamanho_necessario:
                 t <- t / 2
                 adiciona (end + t, t) em livres   # metade direita fica livre
-            alocados[pid] <- (end, k, tam)
+            alocados[id_processo] <- (end, tamanho_necessario, tamanho)
         """
-        if pid in self.alocados:  # já existe processo com esse ID?
+        if id_processo in self.alocados:  # já existe processo com esse ID?
             return False, "ERRO: PROCESSO JÁ EXISTE"  # rejeita duplicado
 
-        k = proxima_potencia_de_2(tam)  # tamanho do bloco necessário
-        candidatos = [bloco for bloco in self.livres if bloco[1] >= k]  # blocos livres que comportam k
+        tamanho_necessario = proxima_potencia_de_2(tamanho)  # tamanho do bloco necessário
+        candidatos = [bloco for bloco in self.livres if bloco[1] >= tamanho_necessario]  # blocos livres que comportam o bloco necessário
         if not candidatos:  # nenhum bloco serve?
             return False, "ESPAÇO INSUFICIENTE DE MEMÓRIA"  # processo rejeitado
 
@@ -88,19 +88,19 @@ class Buddy:
         )  # menor tamanho; empate pelo menor endereço
         self.livres.remove((endereco, tamanho_bloco))  # o bloco escolhido deixa de estar livre
 
-        while tamanho_bloco > k:  # bloco ainda é maior que o necessário?
+        while tamanho_bloco > tamanho_necessario:  # bloco ainda é maior que o necessário?
             tamanho_bloco //= 2  # divide ao meio
             self.livres.append((endereco + tamanho_bloco, tamanho_bloco))  # a metade direita (buddy) fica livre
 
-        self.alocados[pid] = (endereco, k, tam)  # a metade esquerda é do processo
-        fim = endereco + k - 1  # último endereço do bloco alocado
-        return True, f"bloco de {k} em [{endereco}..{fim}], frag. interna {k - tam}"  # sucesso
+        self.alocados[id_processo] = (endereco, tamanho_necessario, tamanho)  # a metade esquerda é do processo
+        fim = endereco + tamanho_necessario - 1  # último endereço do bloco alocado
+        return True, f"bloco de {tamanho_necessario} em [{endereco}..{fim}], frag. interna {tamanho_necessario - tamanho}"  # sucesso
 
-    def sair(self, pid):
+    def sair(self, id_processo):
         """
         Pseudocódigo:
-            se pid não está em alocados: erro "não encontrado"
-            (end, t) <- bloco de pid; remove pid
+            se id_processo não está em alocados: erro "não encontrado"
+            (end, t) <- bloco de id_processo; remove id_processo
             repete:
                 buddy <- end XOR t
                 se t < tamanho_memoria e (buddy, t) está livre:
@@ -108,10 +108,10 @@ class Buddy:
                 senão: sai do laço
             adiciona (end, t) em livres
         """
-        if pid not in self.alocados:  # processo não está na memória?
+        if id_processo not in self.alocados:  # processo não está na memória?
             return False, "ERRO: PROCESSO NÃO ENCONTRADO"  # erro de OUT
 
-        endereco, tamanho_bloco, _ = self.alocados.pop(pid)  # retira o processo e pega seu bloco
+        endereco, tamanho_bloco, _ = self.alocados.pop(id_processo)  # retira o processo e pega seu bloco
 
         while tamanho_bloco < self.tamanho_memoria:  # o bloco inteiro da memória não tem buddy
             buddy = endereco ^ tamanho_bloco  # endereço do buddy: inverte o bit correspondente ao tamanho
@@ -125,7 +125,7 @@ class Buddy:
         fim = endereco + tamanho_bloco - 1  # último endereço do bloco resultante
         return True, f"liberado; bloco livre resultante [{endereco}..{fim}]({tamanho_bloco})"  # sucesso
 
-    def acessar(self, pid, endereco):
+    def acessar(self, id_processo, endereco):
         """
         Pseudocódigo:
             retorna aviso: ACC não se aplica ao modo 2
@@ -137,19 +137,25 @@ class Buddy:
         Pseudocódigo:
             retorna soma dos tamanhos dos blocos alocados (inclui frag. interna)
         """
-        return sum(tamanho_bloco for _, tamanho_bloco, _ in self.alocados.values())  # memória em blocos alocados
+        memoria_ocupada = 0  # acumula o tamanho reservado para cada processo
+        for _, tamanho_bloco, _ in self.alocados.values():  # percorre os blocos alocados
+            memoria_ocupada += tamanho_bloco  # soma o bloco inteiro, incluindo a fragmentação interna
+        return memoria_ocupada  # devolve a memória ocupada
 
     def fragmentacao(self):
         """
         Pseudocódigo:
             retorna soma de (tamanho do bloco - tamanho pedido) dos processos
         """
-        return sum(tamanho_bloco - pedido for _, tamanho_bloco, pedido in self.alocados.values())  # fragmentação interna total
+        fragmentacao_total = 0  # acumula o espaço desperdiçado em cada processo
+        for _, tamanho_bloco, tamanho_pedido in self.alocados.values():  # percorre os blocos alocados
+            fragmentacao_total += tamanho_bloco - tamanho_pedido  # diferença entre o bloco e o pedido original
+        return fragmentacao_total  # devolve a fragmentação interna total
 
     def estado(self):
         """
         Pseudocódigo:
-            ordena livres por endereço e monta texto "[ini..fim](tam)"
+            ordena livres por endereço e monta texto "[ini..fim](tamanho)"
             mapa <- livres + alocados, ordenados por endereço
             retorna linhas: livres + total, mapa, fragmentação interna total
         """
@@ -160,8 +166,8 @@ class Buddy:
             texto_livres.append(f"[{endereco}..{fim}]({tamanho_bloco})")  # formato [início..fim](tamanho)
 
         blocos = [(endereco, tamanho_bloco, "livre") for endereco, tamanho_bloco in livres]  # blocos livres do mapa
-        for pid, (endereco, tamanho_bloco, pedido) in self.alocados.items():  # cada processo alocado
-            blocos.append((endereco, tamanho_bloco, f"{pid}:{pedido}/{tamanho_bloco}"))  # rótulo "ID:pedido/bloco"
+        for id_processo, (endereco, tamanho_bloco, pedido) in self.alocados.items():  # cada processo alocado
+            blocos.append((endereco, tamanho_bloco, f"{id_processo}:{pedido}/{tamanho_bloco}"))  # rótulo "ID:pedido/bloco"
         blocos.sort()  # ordena o mapa por endereço
 
         mapa = []  # texto de cada bloco do mapa

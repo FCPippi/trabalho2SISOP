@@ -2,7 +2,7 @@
 Modo 1 - Partições variáveis (Worst-Fit e Circular-Fit).
 
 ==============================================================================
-CLASSE ParticoesVariaveis - FLUXO (pseudocódigo)
+CLASSE Particoes - FLUXO (pseudocódigo)
 ==============================================================================
   Estrutura: lista "blocos" ordenada por endereço que cobre TODA a memória.
              Cada bloco = [inicio, tamanho, dono]; dono = None => bloco livre.
@@ -11,19 +11,19 @@ CLASSE ParticoesVariaveis - FLUXO (pseudocódigo)
       blocos <- [ [0, tamanho_memoria, livre] ]      # memória toda livre
       ponteiro <- 0                                   # usado só no Circular-Fit
 
-  entrar(pid, tam):                                   # comando IN
-      se pid já está em algum bloco -> "ERRO: PROCESSO JÁ EXISTE"
+  entrar(id_processo, tamanho):                                   # comando IN
+      se id_processo já está em algum bloco -> "ERRO: PROCESSO JÁ EXISTE"
       se politica = WORST  -> bloco <- maior bloco livre que caiba (empate: menor endereço)
       se politica = CIRCULAR -> bloco <- 1º livre que caiba começando no ponteiro (com volta)
       se não achou -> "ESPAÇO INSUFICIENTE DE MEMÓRIA"
-      parte o bloco: [inicio, tam, pid] + [inicio+tam, sobra, livre] (se sobra > 0)
-      se CIRCULAR: ponteiro <- inicio + tam (volta a 0 se = tamanho da memória)
+      parte o bloco: [inicio, tamanho, id_processo] + [inicio+tamanho, sobra, livre] (se sobra > 0)
+      se CIRCULAR: ponteiro <- inicio + tamanho (volta a 0 se = tamanho da memória)
 
-  sair(pid):                                          # comando OUT
-      se pid não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
+  sair(id_processo):                                          # comando OUT
+      se id_processo não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
       marca o bloco como livre e funde com vizinhos livres (esquerda e direita)
 
-  acessar(pid, endereco):                             # comando ACC
+  acessar(id_processo, endereco):                             # comando ACC
       ignorado neste modo (apenas aviso)
 
   estado(): imprime blocos livres + total, mapa, maior bloco livre, total livre
@@ -41,7 +41,7 @@ TAMANHO = 1  # índice do campo "tamanho" dentro de um bloco
 DONO = 2  # índice do campo "dono" (ID do processo ou None) dentro de um bloco
 
 
-class ParticoesVariaveis:
+class Particoes:
     """Simula memória com partições variáveis (ver fluxo no topo do arquivo)."""
 
     def __init__(self, tamanho_memoria, politica):
@@ -57,42 +57,42 @@ class ParticoesVariaveis:
         self.ponteiro = 0  # posição do ponteiro do Circular-Fit (começa em 0)
 
     # ------------------------------------------------------------------ busca
-    def _indice_do_processo(self, pid):
+    def indice_do_processo(self, id_processo):
         """
         Pseudocódigo:
             para cada bloco i em blocos:
-                se dono de i = pid: retorna i
+                se dono de i = id_processo: retorna i
             retorna -1
         """
         for i, bloco in enumerate(self.blocos):  # percorre os blocos com seu índice
-            if bloco[DONO] == pid:  # achou o bloco desse processo?
+            if bloco[DONO] == id_processo:  # achou o bloco desse processo?
                 return i  # devolve a posição do bloco na lista
         return -1  # processo não está na memória
 
-    def _escolher_worst_fit(self, tam):
+    def escolher_worst_fit(self, tamanho):
         """
         Pseudocódigo:
             melhor <- nenhum
-            para cada bloco livre com tamanho >= tam (em ordem de endereço):
+            para cada bloco livre com tamanho >= tamanho (em ordem de endereço):
                 se melhor = nenhum ou tamanho > tamanho de melhor: melhor <- bloco
             retorna índice de melhor (ou -1)
             (usar ">" e não ">=" garante que no empate fica o de menor endereço)
         """
         escolhido = -1  # índice do bloco escolhido (-1 = nenhum ainda)
         for i, bloco in enumerate(self.blocos):  # percorre em ordem crescente de endereço
-            if bloco[DONO] is not None or bloco[TAMANHO] < tam:  # ocupado ou pequeno demais?
+            if bloco[DONO] is not None or bloco[TAMANHO] < tamanho:  # ocupado ou pequeno demais?
                 continue  # pula para o próximo bloco
             if escolhido == -1 or bloco[TAMANHO] > self.blocos[escolhido][TAMANHO]:  # maior estritamente
                 escolhido = i  # passa a ser o melhor candidato
         return escolhido  # índice do maior bloco que serve, ou -1
 
-    def _escolher_circular_fit(self, tam):
+    def escolher_circular_fit(self, tamanho):
         """
         Pseudocódigo:
             livres <- índices dos blocos livres (ordem crescente de endereço)
             ordem <- [livres com inicio >= ponteiro] + [livres com inicio < ponteiro]
             para cada i em ordem:
-                se tamanho de i >= tam: retorna i
+                se tamanho de i >= tamanho: retorna i
             retorna -1
         """
         livres = [i for i, bloco in enumerate(self.blocos) if bloco[DONO] is None]  # índices dos blocos livres
@@ -100,60 +100,60 @@ class ParticoesVariaveis:
         antes = [i for i in livres if self.blocos[i][INICIO] < self.ponteiro]  # os que ficam para a volta
 
         for i in depois + antes:  # busca circular: primeiro depois, depois dá a volta
-            if self.blocos[i][TAMANHO] >= tam:  # o bloco comporta o processo?
+            if self.blocos[i][TAMANHO] >= tamanho:  # o bloco comporta o processo?
                 return i  # primeiro que serve é o escolhido
         return -1  # nenhum bloco livre comporta o processo
 
     # --------------------------------------------------------------- comandos
-    def entrar(self, pid, tam):
+    def entrar(self, id_processo, tamanho):
         """
         Pseudocódigo:
-            se pid existe: retorna erro "já existe"
+            se id_processo existe: retorna erro "já existe"
             i <- escolher bloco conforme a política
             se i = -1: retorna (falha, "ESPAÇO INSUFICIENTE DE MEMÓRIA")
             inicio, tamanho_livre <- bloco i
-            bloco i <- [inicio, tam, pid]
-            se sobra = tamanho_livre - tam > 0: insere [inicio+tam, sobra, livre] após i
-            se CIRCULAR: ponteiro <- (inicio + tam), e 0 se chegou ao fim da memória
+            bloco i <- [inicio, tamanho, id_processo]
+            se sobra = tamanho_livre - tamanho > 0: insere [inicio+tamanho, sobra, livre] após i
+            se CIRCULAR: ponteiro <- (inicio + tamanho), e 0 se chegou ao fim da memória
             retorna (sucesso, mensagem com a faixa alocada)
         """
-        if self._indice_do_processo(pid) != -1:  # processo com esse ID já está na memória?
+        if self.indice_do_processo(id_processo) != -1:  # processo com esse ID já está na memória?
             return False, "ERRO: PROCESSO JÁ EXISTE"  # não admite duplicado
 
         if self.politica == WORST_FIT:  # política Worst-Fit?
-            i = self._escolher_worst_fit(tam)  # escolhe o maior bloco livre que serve
+            i = self.escolher_worst_fit(tamanho)  # escolhe o maior bloco livre que serve
         else:  # senão é Circular-Fit
-            i = self._escolher_circular_fit(tam)  # escolhe a partir do ponteiro
+            i = self.escolher_circular_fit(tamanho)  # escolhe a partir do ponteiro
         if i == -1:  # nenhum bloco serviu?
             return False, "ESPAÇO INSUFICIENTE DE MEMÓRIA"  # processo rejeitado
 
         inicio, tamanho_livre, _ = self.blocos[i]  # lê início e tamanho do bloco livre escolhido
-        sobra = tamanho_livre - tam  # quanto do bloco continua livre
-        self.blocos[i] = [inicio, tam, pid]  # bloco passa a ser a partição do processo
+        sobra = tamanho_livre - tamanho  # quanto do bloco continua livre
+        self.blocos[i] = [inicio, tamanho, id_processo]  # bloco passa a ser a partição do processo
         if sobra > 0:  # sobrou espaço?
-            self.blocos.insert(i + 1, [inicio + tam, sobra, None])  # a sobra vira um bloco livre logo depois
+            self.blocos.insert(i + 1, [inicio + tamanho, sobra, None])  # a sobra vira um bloco livre logo depois
 
         if self.politica == CIRCULAR_FIT:  # só o Circular-Fit usa ponteiro
-            self.ponteiro = inicio + tam  # ponteiro vai para o fim da partição alocada
+            self.ponteiro = inicio + tamanho  # ponteiro vai para o fim da partição alocada
             if self.ponteiro == self.tamanho_memoria:  # chegou exatamente ao fim da memória?
                 self.ponteiro = 0  # volta para o início
 
-        return True, f"alocado em [{inicio}..{inicio + tam - 1}]"  # sucesso com a faixa ocupada
+        return True, f"alocado em [{inicio}..{inicio + tamanho - 1}]"  # sucesso com a faixa ocupada
 
-    def sair(self, pid):
+    def sair(self, id_processo):
         """
         Pseudocódigo:
-            i <- índice do bloco de pid; se não existe: erro "não encontrado"
+            i <- índice do bloco de id_processo; se não existe: erro "não encontrado"
             marca bloco i como livre
             se bloco à direita (i+1) é livre: soma tamanho e remove o da direita
             se bloco à esquerda (i-1) é livre: soma tamanho de i nele e remove i
             (a memória NÃO é circular: o último bloco nunca funde com o primeiro)
         """
-        i = self._indice_do_processo(pid)  # procura a partição do processo
+        i = self.indice_do_processo(id_processo)  # procura a partição do processo
         if i == -1:  # não achou?
             return False, "ERRO: PROCESSO NÃO ENCONTRADO"  # erro de OUT
 
-        inicio, tam, _ = self.blocos[i]  # guarda a faixa para a mensagem
+        inicio, tamanho, _ = self.blocos[i]  # guarda a faixa para a mensagem
         self.blocos[i][DONO] = None  # libera a partição
 
         existe_direita = i + 1 < len(self.blocos)  # há bloco depois deste?
@@ -168,9 +168,9 @@ class ParticoesVariaveis:
             self.blocos[i - 1][TAMANHO] += self.blocos[i][TAMANHO]  # o da esquerda absorve o bloco atual
             del self.blocos[i]  # remove o bloco atual que foi absorvido
 
-        return True, f"liberado [{inicio}..{inicio + tam - 1}]"  # sucesso com a faixa liberada
+        return True, f"liberado [{inicio}..{inicio + tamanho - 1}]"  # sucesso com a faixa liberada
 
-    def acessar(self, pid, endereco):
+    def acessar(self, id_processo, endereco):
         """
         Pseudocódigo:
             retorna aviso: ACC não se aplica ao modo 1
@@ -217,7 +217,7 @@ class ParticoesVariaveis:
     def estado(self):
         """
         Pseudocódigo:
-            linha 1: blocos livres "inicio..fim(tam)" separados por " | " e o total
+            linha 1: blocos livres "inicio..fim(tamanho)" separados por " | " e o total
             linha 2: mapa com todos os blocos (processo ou "livre")
             linha 3: maior bloco livre e total livre
             retorna as linhas

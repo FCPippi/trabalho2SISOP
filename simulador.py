@@ -1,30 +1,25 @@
 """
 Simulador de Gerenciamento de Memória - TP2 de Sistemas Operacionais.
 
-Uso (por argumentos):
-    python3 simulador.py --modo 1 --memoria 32 --politica worst --arquivo testes/teste_particoes.txt
-    python3 simulador.py --modo 2 --memoria 64 --arquivo testes/teste_buddy.txt --passo
-    python3 simulador.py --modo 3 --memoria 64 --pagina 8 --arquivo testes/teste_paginacao.txt
-Uso interativo (pergunta cada parâmetro):
+Como executar:
     python3 simulador.py
+O programa pergunta, um por um, os parâmetros da seção 3 do enunciado.
 
 ==============================================================================
 CLASSE Simulador - FLUXO (pseudocódigo) e classes que ela usa
 ==============================================================================
   main():
-      parametros <- ler da linha de comando (ou perguntar ao usuário)
-      valida parâmetros (memória e página potências de 2, etc.)
-      memoria <- criar_memoria(parametros):
-          modo 1 -> ParticoesVariaveis(memoria, politica)   [particoes.py]
+      memoria, arquivo, passo_a_passo <- configurar()   # perguntas ao usuário
+          modo 1 -> Particoes(memoria, politica)   [particoes.py]
           modo 2 -> Buddy(memoria)                          [buddy.py]
           modo 3 -> Paginacao(memoria, pagina)              [paginacao.py]
       Simulador(memoria).executar(arquivo, passo_a_passo)
 
   Simulador.executar(arquivo):
       para cada linha do arquivo:
-          ignora linha vazia ou comentário (#)
-          comando <- interpretar_linha(linha)          # IN / OUT / ACC
-          IN  -> memoria.entrar(id, tam)
+          ignora linha vazia
+          comando <- separar_comando(linha)          # IN / OUT / ACC
+          IN  -> memoria.entrar(id, tamanho)
           OUT -> memoria.sair(id)
           ACC -> memoria.acessar(id, endereco)
           imprime resultado + memoria.estado()
@@ -32,49 +27,48 @@ CLASSE Simulador - FLUXO (pseudocódigo) e classes que ela usa
           se passo a passo: espera ENTER
       imprime resumo final
 
-  Interface comum que as 3 classes de memória oferecem (duck typing):
-      entrar(pid, tam) -> (sucesso, mensagem)
-      sair(pid)        -> (sucesso, mensagem)
-      acessar(pid, end)-> (sucesso, mensagem)
-      estado()         -> lista de linhas de texto
-      ocupado()        -> memória em uso
-      fragmentacao()   -> modo 1: externa (livre - maior bloco); modos 2 e 3: interna total
+  Métodos que as 3 classes de memória têm em comum:
+      entrar(id, tamanho)    -> (sucesso, mensagem)
+      sair(id)               -> (sucesso, mensagem)
+      acessar(id, endereco)  -> (sucesso, mensagem)
+      estado()               -> lista de linhas de texto
+      ocupado()              -> memória em uso
+      fragmentacao()         -> modo 1: externa (livre - maior bloco); modos 2 e 3: interna total
 ==============================================================================
 """
 
-import argparse  # leitura de argumentos da linha de comando
-import sys  # acesso a sys.argv e sys.exit
+import sys  # usado para encerrar o programa com sys.exit
 
 from buddy import Buddy  # modo 2
 from paginacao import Paginacao  # modo 3
-from particoes import CIRCULAR_FIT, WORST_FIT, ParticoesVariaveis  # modo 1
+from particoes import CIRCULAR_FIT, WORST_FIT, Particoes  # modo 1
 
 ESPACO_INSUFICIENTE = "ESPAÇO INSUFICIENTE DE MEMÓRIA"  # mensagem usada para contar rejeições
 
 
-def eh_potencia_de_2(n):
+def eh_potencia_de_2(numero):
     """
     Pseudocódigo:
-        retorna n > 0 e n tem um único bit 1  (n AND (n-1) = 0)
+        retorna numero > 0 e numero tem um único bit 1  (numero AND (numero-1) = 0)
     """
-    return n > 0 and (n & (n - 1)) == 0  # potência de 2 tem apenas um bit ligado
+    return numero > 0 and (numero & (numero - 1)) == 0  # potência de 2 tem apenas um bit ligado
 
 
-def interpretar_linha(linha):
+def separar_comando(linha):
     """
     Pseudocódigo:
-        NOME <- texto antes do "(", em maiúsculas
+        COMANDO <- texto antes do "("
         argumentos <- texto entre os parênteses, separado por ","
-        ID <- 1º argumento; NUM <- 2º argumento como inteiro (só IN e ACC têm)
-        retorna (NOME, ID, NUM)
+        ID <- 1º argumento; NUMERO <- 2º argumento como inteiro (só IN e ACC têm)
+        retorna (COMANDO, ID, NUMERO)
     """
-    nome, _, dentro = linha.strip().partition("(")  # separa o nome do resto da linha
-    partes = dentro.rstrip(")").split(",")  # tira o ")" final e separa os argumentos
-    pid = partes[0].strip()  # ID do processo (aceita letras ou números)
+    comando, _, resto = linha.partition("(")  # separa o nome do comando do resto da linha
+    argumentos = resto.rstrip(")").split(",")  # tira o ")" final e separa os argumentos
+    id_processo = argumentos[0].strip()  # ID do processo (aceita letras ou números)
     numero = None  # OUT não tem segundo argumento
-    if len(partes) > 1:  # IN e ACC têm tamanho/endereço
-        numero = int(partes[1])  # converte o segundo argumento para inteiro
-    return nome.strip().upper(), pid, numero  # comando, ID e número
+    if len(argumentos) > 1:  # IN e ACC têm tamanho/endereço
+        numero = int(argumentos[1])  # converte o segundo argumento para inteiro
+    return comando.strip(), id_processo, numero  # comando, ID e número
 
 
 class Simulador:
@@ -85,7 +79,7 @@ class Simulador:
         Pseudocódigo:
             guarda o objeto de memória e zera as estatísticas
         """
-        self.memoria = memoria  # ParticoesVariaveis, Buddy ou Paginacao
+        self.memoria = memoria  # Particoes, Buddy ou Paginacao
         self.admitidos = 0  # quantidade de IN bem-sucedidos
         self.rejeitados = 0  # quantidade de IN rejeitados por falta de espaço
         self.ocupacao_maxima = 0  # maior memória ocupada observada
@@ -95,27 +89,27 @@ class Simulador:
     def executar_comando(self, linha):
         """
         Pseudocódigo:
-            (cmd, id, num) <- interpretar_linha(linha)
+            (comando, id, numero) <- separar_comando(linha)
             IN  -> memoria.entrar; conta admitido ou rejeitado por espaço
             OUT -> memoria.sair
             ACC -> memoria.acessar
             retorna mensagem
         """
-        comando, pid, numero = interpretar_linha(linha)  # interpreta o texto da linha
+        comando, id_processo, numero = separar_comando(linha)  # separa as partes da linha
 
         if comando == "IN":  # criação de processo
-            sucesso, mensagem = self.memoria.entrar(pid, numero)  # tenta alocar
+            sucesso, mensagem = self.memoria.entrar(id_processo, numero)  # tenta alocar
             if sucesso:  # alocou?
                 self.admitidos += 1  # conta processo admitido
             elif mensagem == ESPACO_INSUFICIENTE:  # rejeitado por falta de espaço?
                 self.rejeitados += 1  # conta processo rejeitado
         elif comando == "OUT":  # término de processo
-            sucesso, mensagem = self.memoria.sair(pid)  # tenta liberar
+            sucesso, mensagem = self.memoria.sair(id_processo)  # tenta liberar
         else:  # comando ACC
-            sucesso, mensagem = self.memoria.acessar(pid, numero)  # tenta traduzir o endereço
+            sucesso, mensagem = self.memoria.acessar(id_processo, numero)  # tenta traduzir o endereço
 
         if sucesso:  # para operações bem-sucedidas
-            mensagem = f"OK: {pid} {mensagem}"  # prefixa com OK e o ID
+            mensagem = f"OK: {id_processo} {mensagem}"  # prefixa com OK e o ID
         return mensagem  # mensagem a ser exibida
 
     def atualizar_estatisticas(self):
@@ -132,27 +126,26 @@ class Simulador:
         """
         Pseudocódigo:
             para cada (numero, linha) do arquivo:
-                se vazia ou começa com '#': pula
+                se vazia: pula
                 mensagem <- executar_comando(linha)
                 imprime linha, mensagem e estado da memória
                 atualizar_estatisticas()
                 se passo a passo: espera ENTER
             imprimir_resumo()
         """
-        # abre o arquivo; utf-8-sig descarta o BOM que o Bloco de Notas pode gravar no início
-        with open(caminho, encoding="utf-8-sig") as arquivo:
+        with open(caminho, encoding="utf-8") as arquivo:  # abre o arquivo de requisições
             linhas = arquivo.readlines()  # lê todas as linhas
 
         for numero, linha in enumerate(linhas, start=1):  # percorre numerando a partir de 1
             texto = linha.strip()  # remove espaços e quebra de linha
-            if not texto or texto.startswith("#"):  # linha vazia ou comentário?
-                continue  # ignora
+            if not texto:  # linha vazia não é comando
+                continue  # pula para a próxima
 
             mensagem = self.executar_comando(texto)  # executa o comando
             print(f"Linha {numero}: {texto}")  # mostra a linha lida
             print(f"  -> {mensagem}")  # mostra o resultado
-            for info in self.memoria.estado():  # cada linha de estado da memória
-                print(f"     {info}")  # mostra indentado
+            for linha_estado in self.memoria.estado():  # cada linha de estado da memória
+                print(f"     {linha_estado}")  # mostra indentado
             print()  # linha em branco separando os passos
 
             self.atualizar_estatisticas()  # atualiza os números do resumo
@@ -171,7 +164,10 @@ class Simulador:
         media = 0  # evita divisão por zero
         if self.linhas_processadas:  # houve ao menos uma linha?
             media = self.soma_fragmentacao / self.linhas_processadas  # média por linha
-        tipo = "externa" if isinstance(self.memoria, ParticoesVariaveis) else "interna"  # tipo de fragmentação medida
+        if isinstance(self.memoria, Particoes):  # modo de partições variáveis?
+            tipo = "externa"  # mede os espaços livres entre partições
+        else:
+            tipo = "interna"  # mede a sobra dentro dos blocos ou páginas
         percentual = 100.0 * self.ocupacao_maxima / total  # pico em porcentagem da memória
 
         print("=" * 60)  # separador visual
@@ -183,86 +179,58 @@ class Simulador:
         print("=" * 60)  # separador visual
 
 
-def perguntar_parametros():
+def configurar():
     """
     Pseudocódigo:
-        pergunta modo, memória, política (modo 1), página (modo 3), arquivo e passo a passo
-        retorna um objeto com esses campos
-    """
-    params = argparse.Namespace(politica=None, pagina=None)  # objeto com os mesmos campos do argparse
-    params.modo = int(input("Modo (1=partições variáveis, 2=buddy, 3=paginação): "))  # modo de operação
-    params.memoria = int(input("Tamanho da memória (potência de 2): "))  # tamanho da memória
-    if params.modo == 1:  # política só existe no modo 1
-        params.politica = input("Política (worst/circular): ").strip().lower()  # Worst-Fit ou Circular-Fit
-    if params.modo == 3:  # tamanho de página só existe no modo 3
-        params.pagina = int(input("Tamanho da página (potência de 2): "))  # tamanho da página
-    params.arquivo = input("Arquivo de requisições: ").strip()  # caminho do arquivo
-    params.passo = input("Passo a passo? (s/n): ").strip().lower().startswith("s")  # modo de execução
-    return params  # devolve os parâmetros
-
-
-def ler_parametros():
-    """
-    Pseudocódigo:
-        se não há argumentos: retorna perguntar_parametros()
-        senão: usa argparse para ler --modo, --memoria, --politica, --pagina, --arquivo, --passo
-    """
-    if len(sys.argv) == 1:  # nenhum argumento informado?
-        return perguntar_parametros()  # modo interativo
-
-    leitor = argparse.ArgumentParser(description="Simulador de gerenciamento de memória")  # cria o leitor
-    leitor.add_argument("--modo", type=int, required=True, choices=[1, 2, 3],
-                        help="1=partições, 2=buddy, 3=paginação")  # modo
-    leitor.add_argument("--memoria", type=int, required=True,
-                        help="tamanho da memória (potência de 2)")  # memória
-    leitor.add_argument("--politica", help="modo 1: worst (wf) ou circular (cf)")  # política
-    leitor.add_argument("--pagina", type=int, help="modo 3: tamanho da página (potência de 2)")  # página
-    leitor.add_argument("--arquivo", required=True, help="arquivo de requisições")  # arquivo
-    leitor.add_argument("--passo", action="store_true",
-                        help="execução passo a passo (ENTER a cada linha)")  # passo a passo
-    return leitor.parse_args()  # lê e devolve os argumentos
-
-
-def criar_memoria(params):
-    """
-    Pseudocódigo:
-        valida memória (potência de 2)
-        modo 1: valida política -> ParticoesVariaveis
+        pergunta o modo (1, 2 ou 3)
+        pergunta a memória (potência de 2)
+        modo 1: pergunta a política (1 = Worst-Fit, 2 = Circular-Fit) -> Particoes
         modo 2: Buddy
-        modo 3: valida página (potência de 2 e <= memória) -> Paginacao
-        se inválido: encerra com mensagem de erro
+        modo 3: pergunta a página (potência de 2 e <= memória) -> Paginacao
+        pergunta o arquivo e a execução (1 = passo a passo, 2 = contínuo)
+        valor fora da regra: encerra com mensagem de erro
+        retorna (memoria, arquivo, passo_a_passo)
     """
-    if not eh_potencia_de_2(params.memoria):  # memória precisa ser potência de 2 em qualquer modo
+    modo = int(input("Modo (1 = partições variáveis, 2 = buddy, 3 = paginação): "))  # modo de operação
+    if modo not in (1, 2, 3):  # só existem três modos
+        sys.exit("ERRO: o modo deve ser 1, 2 ou 3")  # encerra
+
+    tamanho_memoria = int(input("Tamanho da memória (potência de 2): "))  # tamanho da memória
+    if not eh_potencia_de_2(tamanho_memoria):  # memória precisa ser potência de 2 em qualquer modo
         sys.exit("ERRO: o tamanho da memória deve ser uma potência de 2")  # encerra
 
-    if params.modo == 1:  # partições variáveis
-        politica = (params.politica or "").lower()  # normaliza o texto da política
-        if politica in ("worst", "wf", "worst-fit"):  # nomes aceitos para Worst-Fit
-            return ParticoesVariaveis(params.memoria, WORST_FIT)  # cria memória Worst-Fit
-        if politica in ("circular", "cf", "circular-fit"):  # nomes aceitos para Circular-Fit
-            return ParticoesVariaveis(params.memoria, CIRCULAR_FIT)  # cria memória Circular-Fit
-        sys.exit("ERRO: política inválida (use worst ou circular)")  # política desconhecida
-    if params.modo == 2:  # buddy
-        return Buddy(params.memoria)  # cria memória buddy
-    if params.modo == 3:  # paginação
-        pagina = params.pagina  # tamanho de página informado (ou None)
-        pagina_valida = pagina is not None and eh_potencia_de_2(pagina) and pagina <= params.memoria  # potência de 2 e <= memória?
-        if not pagina_valida:  # página inválida?
+    if modo == 1:  # partições variáveis
+        politica = input("Política (1 = Worst-Fit, 2 = Circular-Fit): ").strip()  # política de alocação
+        if politica == "1":  # Worst-Fit?
+            memoria = Particoes(tamanho_memoria, WORST_FIT)  # cria memória Worst-Fit
+        elif politica == "2":  # Circular-Fit?
+            memoria = Particoes(tamanho_memoria, CIRCULAR_FIT)  # cria memória Circular-Fit
+        else:  # nenhuma das duas
+            sys.exit("ERRO: a política deve ser 1 (Worst-Fit) ou 2 (Circular-Fit)")  # encerra
+    elif modo == 2:  # buddy
+        memoria = Buddy(tamanho_memoria)  # cria memória buddy
+    else:  # paginação
+        tamanho_pagina = int(input("Tamanho da página (potência de 2): "))  # tamanho da página
+        if not eh_potencia_de_2(tamanho_pagina) or tamanho_pagina > tamanho_memoria:  # fora da regra?
             sys.exit("ERRO: o tamanho da página deve ser potência de 2 e <= memória")  # encerra
-        return Paginacao(params.memoria, params.pagina)  # cria memória paginada
-    sys.exit("ERRO: modo inválido (use 1, 2 ou 3)")  # modo fora de 1..3
+        memoria = Paginacao(tamanho_memoria, tamanho_pagina)  # cria memória paginada
+
+    arquivo = input("Arquivo de requisições: ").strip()  # caminho do arquivo
+    execucao = input("Execução (1 = passo a passo, 2 = contínuo): ").strip()  # modo de execução
+    if execucao not in ("1", "2"):  # só existem duas formas de execução
+        sys.exit("ERRO: a execução deve ser 1 (passo a passo) ou 2 (contínuo)")  # encerra
+    passo_a_passo = execucao == "1"  # 1 = espera ENTER a cada linha
+    return memoria, arquivo, passo_a_passo  # devolve o que a simulação precisa
 
 
 def main():
     """
     Pseudocódigo:
-        p <- ler_parametros()
-        memoria <- criar_memoria(p)
-        Simulador(memoria).executar(p.arquivo, p.passo)
+        memoria, arquivo, passo_a_passo <- configurar()
+        Simulador(memoria).executar(arquivo, passo_a_passo)
     """
-    params = ler_parametros()  # obtém os parâmetros
-    memoria = criar_memoria(params)  # cria a memória do modo escolhido
-    Simulador(memoria).executar(params.arquivo, params.passo)  # roda a simulação
+    memoria, arquivo, passo_a_passo = configurar()  # pergunta os parâmetros ao usuário
+    Simulador(memoria).executar(arquivo, passo_a_passo)  # roda a simulação
 
 
 if __name__ == "__main__":  # só executa quando chamado diretamente (não ao importar)

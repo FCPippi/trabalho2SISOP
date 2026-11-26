@@ -6,30 +6,30 @@ CLASSE Paginacao - FLUXO (pseudocódigo)
 ==============================================================================
   Estruturas:
       frames    : lista com num_frames posições; cada uma = None (livre)
-                  ou (pid, página)
-      processos : dicionário pid -> {"tam": tamanho, "tabela": [frame da pág 0, 1, ...]}
+                  ou (id_processo, página)
+      processos : dicionário id_processo -> {"tamanho": tamanho, "tabela": [frame da pág 0, 1, ...]}
 
   criar(tamanho_memoria, tamanho_pagina):
       num_frames <- tamanho_memoria / tamanho_pagina
       frames <- todos livres
 
-  entrar(pid, tam):                         # comando IN
-      se pid existe -> "ERRO: PROCESSO JÁ EXISTE"
-      n <- teto(tam / tamanho_pagina)
+  entrar(id_processo, tamanho):                         # comando IN
+      se id_processo existe -> "ERRO: PROCESSO JÁ EXISTE"
+      paginas_necessarias <- teto(tamanho / tamanho_pagina)
       livres <- índices dos frames livres (ordem crescente)
-      se |livres| < n -> "ESPAÇO INSUFICIENTE DE MEMÓRIA"
+      se |livres| < paginas_necessarias -> "ESPAÇO INSUFICIENTE DE MEMÓRIA"
       página i vai para livres[i]  (frames NÃO precisam ser contíguos)
-      frag. interna do processo = n * tamanho_pagina - tam
+      frag. interna do processo = paginas_necessarias * tamanho_pagina - tamanho
 
-  sair(pid):                                # comando OUT
-      se pid não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
-      libera todos os frames da tabela de pid
+  sair(id_processo):                                # comando OUT
+      se id_processo não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
+      libera todos os frames da tabela de id_processo
 
-  acessar(pid, endereco):                   # comando ACC
-      se pid não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
-      se endereco >= tam -> "ERRO: ENDEREÇO INVÁLIDO"
-      página <- endereco div tamanho_pagina; desloc <- endereco mod tamanho_pagina
-      físico <- tabela[página] * tamanho_pagina + desloc
+  acessar(id_processo, endereco):                   # comando ACC
+      se id_processo não existe -> "ERRO: PROCESSO NÃO ENCONTRADO"
+      se endereco >= tamanho -> "ERRO: ENDEREÇO INVÁLIDO"
+      página <- endereco div tamanho_pagina; deslocamento <- endereco mod tamanho_pagina
+      físico <- tabela[página] * tamanho_pagina + deslocamento
 
   estado(): frames livres + total, mapa, tabela de páginas do processo
             envolvido no comando e fragmentação interna total
@@ -51,104 +51,107 @@ class Paginacao:
         self.tamanho_memoria = tamanho_memoria  # tamanho total da memória
         self.tamanho_pagina = tamanho_pagina  # tamanho de página = tamanho de frame
         self.num_frames = tamanho_memoria // tamanho_pagina  # quantidade de frames físicos
-        self.frames = [None] * self.num_frames  # None = frame livre; senão (pid, página)
-        self.processos = {}  # pid -> {"tam": tamanho, "tabela": lista de frames}
-        self.ultimo_pid = None  # processo envolvido no último comando (para mostrar a tabela)
+        self.frames = [None] * self.num_frames  # None = frame livre; senão (id_processo, página)
+        self.processos = {}  # id_processo -> {"tamanho": tamanho, "tabela": lista de frames}
+        self.ultimo_id = None  # processo envolvido no último comando (para mostrar a tabela)
 
-    def entrar(self, pid, tam):
+    def entrar(self, id_processo, tamanho):
         """
         Pseudocódigo:
-            ultimo_pid <- pid
-            se pid existe: erro "já existe"
-            n <- teto(tam / tamanho_pagina)
+            ultimo_id <- id_processo
+            se id_processo existe: erro "já existe"
+            paginas_necessarias <- teto(tamanho / tamanho_pagina)
             livres <- frames livres em ordem crescente
-            se |livres| < n: "ESPAÇO INSUFICIENTE DE MEMÓRIA"
-            tabela <- primeiros n frames livres
-            para cada página i: frames[tabela[i]] <- (pid, i)
-            processos[pid] <- {tam, tabela}
+            se |livres| < paginas_necessarias: "ESPAÇO INSUFICIENTE DE MEMÓRIA"
+            tabela <- primeiros paginas_necessarias frames livres
+            para cada página i: frames[tabela[i]] <- (id_processo, i)
+            processos[id_processo] <- {tamanho, tabela}
         """
-        self.ultimo_pid = pid  # este é o processo envolvido no comando
-        if pid in self.processos:  # ID já está na memória?
+        self.ultimo_id = id_processo  # este é o processo envolvido no comando
+        if id_processo in self.processos:  # ID já está na memória?
             return False, "ERRO: PROCESSO JÁ EXISTE"  # rejeita duplicado
 
-        n = (tam + self.tamanho_pagina - 1) // self.tamanho_pagina  # teto(tam / página) só com inteiros
+        paginas_necessarias = (tamanho + self.tamanho_pagina - 1) // self.tamanho_pagina  # teto(tamanho / página) só com inteiros
         livres = [frame for frame in range(self.num_frames) if self.frames[frame] is None]  # frames livres, menor índice primeiro
-        if len(livres) < n:  # não há frames livres suficientes?
+        if len(livres) < paginas_necessarias:  # não há frames livres suficientes?
             return False, "ESPAÇO INSUFICIENTE DE MEMÓRIA"  # processo rejeitado
 
-        tabela = livres[:n]  # usa os n frames livres de menor índice
+        tabela = livres[:paginas_necessarias]  # usa os frames livres de menor índice
         for pagina, frame in enumerate(tabela):  # para cada página do processo
-            self.frames[frame] = (pid, pagina)  # o frame passa a guardar essa página
-        self.processos[pid] = {"tam": tam, "tabela": tabela}  # registra o processo e sua tabela de páginas
+            self.frames[frame] = (id_processo, pagina)  # o frame passa a guardar essa página
+        self.processos[id_processo] = {"tamanho": tamanho, "tabela": tabela}  # registra o processo e sua tabela de páginas
 
-        frag = n * self.tamanho_pagina - tam  # sobra na última página
-        return True, f"{n} página(s) nos frames {tabela}, frag. interna {frag}"  # sucesso
+        sobra = paginas_necessarias * self.tamanho_pagina - tamanho  # sobra na última página
+        return True, f"{paginas_necessarias} página(s) nos frames {tabela}, frag. interna {sobra}"  # sucesso
 
-    def sair(self, pid):
+    def sair(self, id_processo):
         """
         Pseudocódigo:
-            ultimo_pid <- pid
-            se pid não existe: erro "não encontrado"
-            para cada frame da tabela de pid: frames[frame] <- livre
-            remove pid de processos
+            ultimo_id <- id_processo
+            se id_processo não existe: erro "não encontrado"
+            para cada frame da tabela de id_processo: frames[frame] <- livre
+            remove id_processo de processos
         """
-        self.ultimo_pid = pid  # processo envolvido no comando
-        if pid not in self.processos:  # processo não existe?
+        self.ultimo_id = id_processo  # processo envolvido no comando
+        if id_processo not in self.processos:  # processo não existe?
             return False, "ERRO: PROCESSO NÃO ENCONTRADO"  # erro de OUT
 
-        tabela = self.processos.pop(pid)["tabela"]  # remove o processo e pega seus frames
+        tabela = self.processos.pop(id_processo)["tabela"]  # remove o processo e pega seus frames
         for frame in tabela:  # percorre os frames que ele usava
             self.frames[frame] = None  # libera o frame
         return True, f"frames liberados {tabela}"  # sucesso
 
-    def acessar(self, pid, endereco):
+    def acessar(self, id_processo, endereco):
         """
         Pseudocódigo:
-            ultimo_pid <- pid
-            se pid não existe: erro "não encontrado"        (checado primeiro)
-            se endereco >= tam: erro "endereço inválido"
+            ultimo_id <- id_processo
+            se id_processo não existe: erro "não encontrado"        (checado primeiro)
+            se endereco >= tamanho: erro "endereço inválido"
             pagina <- endereco div tamanho_pagina
-            desloc <- endereco mod tamanho_pagina
+            deslocamento <- endereco mod tamanho_pagina
             frame <- tabela[pagina]
-            fisico <- frame * tamanho_pagina + desloc
+            endereco_fisico <- frame * tamanho_pagina + deslocamento
         """
-        self.ultimo_pid = pid  # processo envolvido no comando
-        if pid not in self.processos:  # processo não existe?
+        self.ultimo_id = id_processo  # processo envolvido no comando
+        if id_processo not in self.processos:  # processo não existe?
             return False, "ERRO: PROCESSO NÃO ENCONTRADO"  # erro de ACC (vem antes do endereço)
 
-        processo = self.processos[pid]  # dados do processo
-        if endereco >= processo["tam"]:  # endereço além do fim do processo?
+        processo = self.processos[id_processo]  # dados do processo
+        if endereco >= processo["tamanho"]:  # endereço além do fim do processo?
             return False, "ERRO: ENDEREÇO INVÁLIDO"  # erro de ACC
 
         pagina = endereco // self.tamanho_pagina  # número da página lógica
-        desloc = endereco % self.tamanho_pagina  # deslocamento dentro da página
+        deslocamento = endereco % self.tamanho_pagina  # deslocamento dentro da página
         frame = processo["tabela"][pagina]  # frame físico onde está a página
-        fisico = frame * self.tamanho_pagina + desloc  # endereço físico final
-        return True, f"página {pagina}, deslocamento {desloc}, frame {frame} -> endereço físico {fisico}"  # sucesso
+        endereco_fisico = frame * self.tamanho_pagina + deslocamento  # endereço físico final
+        return True, f"página {pagina}, deslocamento {deslocamento}, frame {frame} -> endereço físico {endereco_fisico}"  # sucesso
 
     def ocupado(self):
         """
         Pseudocódigo:
             retorna (número de frames ocupados) * tamanho_pagina
         """
-        usados = sum(1 for conteudo in self.frames if conteudo is not None)  # conta frames ocupados
-        return usados * self.tamanho_pagina  # converte para unidades de memória
+        frames_ocupados = 0  # quantidade de frames que têm páginas
+        for conteudo in self.frames:  # percorre todos os frames da memória
+            if conteudo is not None:  # o frame pertence a algum processo?
+                frames_ocupados += 1  # conta esse frame como ocupado
+        return frames_ocupados * self.tamanho_pagina  # tamanho dos frames ocupados em posições
 
     def fragmentacao(self):
         """
         Pseudocódigo:
-            para cada processo: soma (páginas * tamanho_pagina - tam)
+            para cada processo: soma (páginas * tamanho_pagina - tamanho)
         """
         total = 0  # frag. interna total
         for processo in self.processos.values():  # percorre os processos na memória
-            total += len(processo["tabela"]) * self.tamanho_pagina - processo["tam"]  # sobra da última página dele
+            total += len(processo["tabela"]) * self.tamanho_pagina - processo["tamanho"]  # sobra da última página dele
         return total  # devolve a soma
 
     def estado(self):
         """
         Pseudocódigo:
             linha 1: frames livres e total
-            linha 2: mapa "frame:pid/página" ou "frame:livre"
+            linha 2: mapa "frame:id_processo/página" ou "frame:livre"
             linha 3: tabela de páginas do processo envolvido (se ele existir)
             linha 4: fragmentação interna total
         """
@@ -166,12 +169,12 @@ class Paginacao:
         linhas.append(f"Frames livres: {texto_livres}  (total: {len(livres)})")  # livres
         linhas.append(f"Mapa: {' '.join(mapa)}")  # mapa dos frames
 
-        if self.ultimo_pid in self.processos:  # o processo envolvido ainda está na memória?
-            tabela = self.processos[self.ultimo_pid]["tabela"]  # sua tabela de páginas
+        if self.ultimo_id in self.processos:  # o processo envolvido ainda está na memória?
+            tabela = self.processos[self.ultimo_id]["tabela"]  # sua tabela de páginas
             pares = [f"p{pagina}->f{frame}" for pagina, frame in enumerate(tabela)]  # pares página -> frame
-            linhas.append(f"Tabela de páginas de {self.ultimo_pid}: {' '.join(pares)}")  # mostra a tabela
+            linhas.append(f"Tabela de páginas de {self.ultimo_id}: {' '.join(pares)}")  # mostra a tabela
         else:  # processo não está (foi removido, rejeitado ou nunca existiu)
-            linhas.append(f"Tabela de páginas de {self.ultimo_pid}: (processo não está na memória)")  # avisa
+            linhas.append(f"Tabela de páginas de {self.ultimo_id}: (processo não está na memória)")  # avisa
 
         linhas.append(f"Fragmentação interna total: {self.fragmentacao()}")  # fragmentação interna
         return linhas  # devolve para o simulador imprimir
